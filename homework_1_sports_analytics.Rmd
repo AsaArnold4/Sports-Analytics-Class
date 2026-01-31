@@ -1,0 +1,146 @@
+---
+title: "homework_1_sports_analytics"
+author: "Asa Arnold"
+date: "2026-01-29"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## Load Packages and Play by Play for the 2025 season
+
+
+
+```{r}
+library(nflfastR)
+library(tidyverse)
+library(ggplot2)
+
+pbp_r <- load_pbp(2025)
+```
+
+## Filter data and create derived variables
+
+```{r}
+pbp_r_p <- pbp_r |>
+  filter(play_type == 'pass' & !is.na(air_yards))
+
+merge <- as.data.frame(pbp_r_p |> 
+            group_by(passer_id, passer )|>
+            summarize(n=n(), adot = mean(air_yards)) |>
+            filter(n >= 100 & !is.na(passer)) |>
+            arrange(-adot) |>
+            print(n = Inf))
+
+pbp_r_e <- pbp_r |>
+  filter(play_type == 'pass' & !is.na(air_yards))
+
+merge2 <- as.data.frame(pbp_r_e |> 
+            group_by(passer_id, passer )|>
+            summarize(n=n(), epa_play = mean(epa)) |>
+            filter(n >= 100 & !is.na(passer)) |>
+            arrange(-epa_play) |>
+            print(n = Inf))
+
+epa_merge <- inner_join(merge, merge2)
+
+pbp_r_qb <- pbp_r |>
+  filter(play_type == "pass", !is.na(air_yards), !is.na(passer)) |>
+  group_by(passer_id, passer) |>
+  summarise(
+    n = n(),
+    adot = mean(air_yards, na.rm = TRUE),
+    cpoe = mean(cpoe, na.rm = TRUE),
+    .groups = "drop"
+  ) |>
+  filter(n >= 100)
+
+pbp_r_a <- left_join(merge, pbp_r)
+
+pbp_r_m <- left_join(merge2, pbp_r)
+```
+
+Create plot 1: Relationship Between ADOT and EPA/Play
+
+```{r}
+g_1 <- ggplot(epa_merge, # Set dataset
+              aes(x = adot, 
+                  y = epa_play  
+              )) + 
+  geom_point(alpha = 0.3) + # Set geom_point for scatter
+  theme(legend.position="none", # Turn off legend
+        panel.grid.major = element_blank(), # Remove grid
+        panel.grid.minor = element_blank(), # Remove grid
+        panel.border = element_blank(), # Remove grid
+        panel.background = element_blank(),
+        aspect.ratio = 9 / 16,
+        plot.title = element_text(size = 12, hjust = 0.5, face = "bold")) +  # Remove grid
+  labs(x= "Average Depth of Target", y ="EPA per Play", # Set labels
+       title = "ADOT v EPA",
+       subtitle = "NFL Quarterbacks 2025")
+
+g_1
+```
+The graph shows a weak positive relationship indicating one of two things. Either
+
+1. Throwing a higher average distance leads to more EPA / play
+or
+2. The best quarterbacks tend to also have a higher ADOT. 
+
+Either way the graph indicates throwing deep is a risk often worth it. 
+
+Create Plot 2: Relationship Between EPA/Play and WPA
+
+```{r}
+
+g_2 <- ggplot(pbp_r_m,
+              aes(x=epa_play,
+                  y= wpa
+                  )) +
+  geom_point(alpha = 0.3) +
+  theme(legend.position="none", # Turn off legend
+        panel.grid.major = element_blank(), # Remove grid
+        panel.grid.minor = element_blank(), # Remove grid
+        panel.border = element_blank(), # Remove grid
+        panel.background = element_blank(),
+        aspect.ratio = 9 / 16,
+        plot.title = element_text(size = 12, hjust = 0.5, face = "bold")) +
+  labs(x= "EPA per Play", y ="WPA", # Set labels
+       title = "EPA v WPA",
+       subtitle = "NFL Plays 2025")
+g_2
+```
+The graph is messy and difficult to process but that is almost the point. The fact that there is no relationship between the variables shows one of them has to be wrong. It indicates while both could be good outcome variables to look at, its difficult to actually evaluate their ability as outcome variables. 
+
+Create Plot 3: Relationship Between ADOT and CPOE 
+
+
+```{r}
+
+g_3 <- ggplot(pbp_r_qb,
+              aes(x=adot,
+                  y=cpoe
+              )) +
+  geom_point(alpha = 0.3) +
+  theme(legend.position="none", # Turn off legend
+        panel.grid.major = element_blank(), # Remove grid
+        panel.grid.minor = element_blank(), # Remove grid
+        panel.border = element_blank(), # Remove grid
+        panel.background = element_blank(),
+        aspect.ratio = 9 / 16,
+        plot.title = element_text(size = 12, hjust = 0.5, face = "bold")) +
+  labs(x= "Average Depth of Target", y ="Completion Percentage Over Expected", # Set labels
+       title = "ADOT v CPOE",
+       subtitle = "NFL Quarterbacks 2025")
+g_3
+```
+This graph also indicates a weak but positive relationship between ADOT and CPOE. This could be for one of a few reasons. 
+
+1. The CPOE formula could overestimate the difficulty of deep passes which would overinflate the CPOE value for deeper passes.
+
+2. The best passers in terms of accuracy (the QBs with the highest CPOE) also tend to be down field hunters (Drake Maye and Matthew Stafford are both high in this metric)
+
+
+
